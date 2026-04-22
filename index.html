@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📅 互動式日曆</title>
+    <style>
+        :root {
+            --primary: #4ecca3;
+            --bg: #1a1a2e;
+            --surface: #16213e;
+            --text: #ffffff;
+            --highlight: #e94560;
+            --today: #ffd700;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .calendar-container {
+            background-color: var(--surface);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 500px;
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        /* 標題與導航 */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: rgba(22, 33, 62, 0.9);
+            border-bottom: 1px solid #333;
+        }
+
+        .month-year {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: var(--primary);
+        }
+
+        .nav-btn {
+            background: none;
+            border: none;
+            color: var(--text);
+            font-size: 1.5em;
+            cursor: pointer;
+            padding: 5px 10px;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255,255,255,0.1);
+        }
+
+        /* 星期標題 */
+        .weekdays {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            padding: 10px 0;
+            background: rgba(0,0,0,0.2);
+            text-align: center;
+            font-weight: bold;
+            color: #888;
+            font-size: 0.9em;
+        }
+
+        /* 日期網格 */
+        .days {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            padding: 10px;
+            gap: 5px;
+        }
+
+        .day {
+            aspect-ratio: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.2s;
+            position: relative;
+            font-size: 1.1em;
+        }
+
+        .day:hover:not(.empty) {
+            background: rgba(78, 204, 163, 0.2);
+            transform: scale(1.05);
+        }
+
+        .day.empty {
+            cursor: default;
+        }
+
+        .day.today {
+            border: 2px solid var(--today);
+            color: var(--today);
+            font-weight: bold;
+        }
+
+        .day.has-note::after {
+            content: '';
+            position: absolute;
+            bottom: 5px;
+            width: 6px;
+            height: 6px;
+            background-color: var(--highlight);
+            border-radius: 50%;
+        }
+
+        /* 備註彈窗 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: var(--surface);
+            padding: 25px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 400px;
+            border: 1px solid var(--primary);
+            box-shadow: 0 0 20px rgba(78, 204, 163, 0.3);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .modal-title {
+            font-size: 1.2em;
+            color: var(--primary);
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 1.5em;
+            cursor: pointer;
+        }
+
+        textarea {
+            width: 100%;
+            height: 100px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid #444;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            resize: none;
+            margin-bottom: 15px;
+            font-size: 1em;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        .btn-save {
+            background: var(--primary);
+            color: var(--bg);
+        }
+
+        .btn-delete {
+            background: var(--highlight);
+            color: white;
+        }
+
+        .btn-cancel {
+            background: #444;
+            color: white;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+        }
+
+        /* 手機適配 */
+        @media (max-width: 400px) {
+            .day { font-size: 0.9em; }
+            .month-year { font-size: 1.2em; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="calendar-container">
+    <div class="header">
+        <button class="nav-btn" id="prevMonth">&lt;</button>
+        <div class="month-year" id="monthYear"></div>
+        <button class="nav-btn" id="nextMonth">&gt;</button>
+    </div>
+
+    <div class="weekdays">
+        <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+    </div>
+
+    <div class="days" id="daysContainer">
+        <!-- 日期將由 JS 生成 -->
+    </div>
+</div>
+
+<!-- 備註彈窗 -->
+<div class="modal" id="noteModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title" id="modalDateTitle">日期備註</div>
+            <button class="close-btn" id="closeModal">&times;</button>
+        </div>
+        <textarea id="noteInput" placeholder="輸入備註內容..."></textarea>
+        <div class="modal-actions">
+            <button class="btn btn-delete" id="deleteNoteBtn">刪除備註</button>
+            <button class="btn btn-cancel" id="cancelBtn">取消</button>
+            <button class="btn btn-save" id="saveBtn">儲存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const daysContainer = document.getElementById('daysContainer');
+    const monthYearEl = document.getElementById('monthYear');
+    const prevBtn = document.getElementById('prevMonth');
+    const nextBtn = document.getElementById('nextMonth');
+    
+    // 彈窗元素
+    const modal = document.getElementById('noteModal');
+    const modalDateTitle = document.getElementById('modalDateTitle');
+    const noteInput = document.getElementById('noteInput');
+    const saveBtn = document.getElementById('saveBtn');
+    const deleteBtn = document.getElementById('deleteNoteBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const closeBtn = document.getElementById('closeModal');
+
+    let currentDate = new Date();
+    let selectedDateKey = null;
+    
+    // 從 LocalStorage 讀取備註
+    function getNotes() {
+        const notes = localStorage.getItem('calendarNotes');
+        return notes ? JSON.parse(notes) : {};
+    }
+
+    function saveNotes(notes) {
+        localStorage.setItem('calendarNotes', JSON.stringify(notes));
+    }
+
+    // 渲染日曆
+    function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+
+        // 更新標題
+        const monthNames = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
+        monthYearEl.textContent = `${year}年 ${monthNames[month]}`;
+
+        // 清空容器
+        daysContainer.innerHTML = '';
+
+        // 計算該月第一天是星期幾
+        const firstDayIndex = new Date(year, month, 1).getDay();
+        // 計算該月總天數
+        const lastDay = new Date(year, month + 1, 0).getDate();
+        
+        // 昨天日期（用於判斷上個月剩餘天數）
+        const prevLastDay = new Date(year, month, 0).getDate();
+
+        const notes = getNotes();
+        const today = new Date();
+
+        // 填充上個月的剩餘天數
+        for (let i = firstDayIndex; i > 0; i--) {
+            const dayDiv = document.createElement('div');
+            dayDiv.classList.add('day', 'empty');
+            dayDiv.textContent = prevLastDay - i + 1;
+            dayDiv.style.opacity = '0.3';
+            daysContainer.appendChild(dayDiv);
+        }
+
+        // 填充當月天數
+        for (let i = 1; i <= lastDay; i++) {
+            const dayDiv = document.createElement('div');
+            dayDiv.classList.add('day');
+            dayDiv.textContent = i;
+
+            // 生成日期 Key (YYYY-MM-DD)
+            const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+            
+            // 檢查是否為今天
+            if (i === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
+                dayDiv.classList.add('today');
+            }
+
+            // 檢查是否有備註
+            if (notes[dateKey]) {
+                dayDiv.classList.add('has-note');
+            }
+
+            // 點擊事件
+            dayDiv.addEventListener('click', () => openModal(dateKey, i, monthNames[month]));
+            
+            daysContainer.appendChild(dayDiv);
+        }
+    }
+
+    // 打開彈窗
+    function openModal(dateKey, day, monthName) {
+        selectedDateKey = dateKey;
+        modalDateTitle.textContent = `${monthName} ${day}日 備註`;
+        
+        const notes = getNotes();
+        noteInput.value = notes[dateKey] || '';
+        
+        modal.classList.add('active');
+        noteInput.focus();
+    }
+
+    // 關閉彈窗
+    function closeModal() {
+        modal.classList.remove('active');
+        selectedDateKey = null;
+    }
+
+    // 儲存備註
+    function saveNote() {
+        if (!selectedDateKey) return;
+        
+        const notes = getNotes();
+        const value = noteInput.value.trim();
+        
+        if (value) {
+            notes[selectedDateKey] = value;
+        } else {
+            delete notes[selectedDateKey];
+        }
+        
+        saveNotes(notes);
+        closeModal();
+        renderCalendar();
+    }
+
+    // 刪除備註
+    function deleteNote() {
+        if (!selectedDateKey) return;
+        
+        const notes = getNotes();
+        delete notes[selectedDateKey];
+        saveNotes(notes);
+        closeModal();
+        renderCalendar();
+    }
+
+    // 事件監聽
+    prevBtn.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() - 1);
+        renderCalendar();
+    });
+
+    nextBtn.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() + 1);
+        renderCalendar();
+    });
+
+    saveBtn.addEventListener('click', saveNote);
+    deleteBtn.addEventListener('click', deleteNote);
+    cancelBtn.addEventListener('click', closeModal);
+    closeBtn.addEventListener('click', closeModal);
+
+    // 點擊彈窗外側關閉
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    // 初始化
+    renderCalendar();
+</script>
+
+</body>
+</html>
